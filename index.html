@@ -1,0 +1,86 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="読書灯">
+<title>読書灯</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff0d5;font-family:sans-serif}
+#lamp{position:fixed;inset:0;touch-action:none;background:#fff0d5}
+#panel{position:fixed;bottom:0;width:100%;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom));background:#222;color:white;border-radius:20px 20px 0 0}
+input[type=range]{width:100%;accent-color:#ffca80}
+button{padding:14px;border:0;border-radius:12px;background:#444;color:white;font-size:16px;margin:5px 0;width:100%}
+a{color:#ffca80}
+</style>
+</head>
+<body>
+<div id="lamp"></div>
+<div id="panel">
+<h2>読書灯</h2>
+明るさ
+<input id="b" type="range" min="1" max="100" value="100" oninput="paint()">
+色味（白色 → 暖色）
+<input id="w" type="range" min="0" max="100" value="35" oninput="paint()">
+<button onclick="panel.hidden=true;wake()">全画面照明</button>
+<button onclick="on=!on;paint();wake()">点灯・消灯</button>
+<label><input id="keep" type="checkbox" checked onchange="wake()"> 自動消灯を防止</label>
+<p id="status"></p>
+<small>自動ロックの手動設定：設定 → 画面表示と明るさ → 自動ロック → なし</small>
+</div>
+<script>
+const lamp=document.getElementById('lamp');
+const panel=document.getElementById('panel');
+const b=document.getElementById('b');
+const w=document.getElementById('w');
+const keep=document.getElementById('keep');
+const msg=document.getElementById('status');
+let on=true,lock=null,pending=false,start=null;
+function paint(){
+let k=b.value/100,t=w.value/100;
+let c=on?'rgb('+[255,255-85*t,255-180*t].map(v=>Math.round(v*k)).join(',')+')':'#000';
+lamp.style.background=c;
+document.body.style.background=c;
+}
+async function wake(){
+if(!on||!keep.checked||document.hidden){
+if(lock){await lock.release();lock=null}
+msg.textContent='自動消灯防止：OFF';return;
+}
+if(lock||pending)return;
+pending=true;
+try{
+let l=await navigator.wakeLock.request('screen');
+if(!on||!keep.checked||document.hidden){await l.release();return}
+lock=l;
+msg.textContent='自動消灯防止：ON';
+l.addEventListener('release',()=>{if(lock===l)lock=null;msg.textContent='自動消灯防止：解除'});
+}catch(e){msg.textContent='自動ロックを手動で設定してください'}
+finally{pending=false}
+}
+lamp.onpointerdown=e=>{
+start=[e.clientX,e.clientY,+b.value,+w.value];
+lamp.setPointerCapture(e.pointerId);
+};
+lamp.onpointermove=e=>{
+if(!start)return;
+let dx=e.clientX-start[0],dy=e.clientY-start[1];
+if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;
+if(Math.abs(dx)>Math.abs(dy))w.value=Math.max(0,Math.min(100,start[3]+dx/innerWidth*130));
+else b.value=Math.max(1,Math.min(100,start[2]-dy/innerHeight*150));
+on=true;paint();
+};
+lamp.onpointerup=e=>{
+if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<12)panel.hidden=!panel.hidden;
+start=null;wake();
+};
+lamp.onpointercancel=()=>start=null;
+document.addEventListener('visibilitychange',wake);
+paint();wake();
+</script>
+</body>
+</html>
